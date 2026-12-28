@@ -8,6 +8,7 @@ import { spelling, misspell, YEAR2, YEAR34 } from './content/spelling.js';
 import { grammar } from './content/grammar.js';
 import { vocab } from './content/vocab.js';
 import { PASSAGES } from './content/reading.js';
+import { tourReward, showsOnTour } from './tour.js';
 import { pick, shuffle, clamp, todayKey, choices, rint } from './util.js';
 
 // The "stages" of the tour. The ids stay the same as before so saved
@@ -210,11 +211,18 @@ export const PLANS = {
   15: 'MMMERRRGMEMMEMME',
 };
 
+// The half-time game takes turns through these, one per show. The penalty
+// shootout is also the encore after every show.
 export const GAMES = [
   { id: 'shootout', name: 'Penalty shootout', blurb: 'Answer fast to score!' },
+  { id: 'memory', name: 'Memory match', blurb: 'Turn over two cards and find the pairs that go together.' },
   { id: 'clock', name: 'Beat the clock', blurb: 'How many can you get in 30 seconds?' },
+  { id: 'spell', name: 'Spell the hit', blurb: 'Guess the missing letters before you run out of microphones.' },
   { id: 'catch', name: 'Catch the notes', blurb: 'Tap the right notes as they fall!' },
+  { id: 'higher', name: 'Higher or lower', blurb: 'Is the next card bigger or smaller? 30 seconds to get as many as you can.' },
 ];
+
+const STARS_PER_POINT = { shootout: 3, clock: 2, catch: 1, memory: 2, spell: 4, higher: 2 };
 
 export function buildMission(state, now = new Date()) {
   const { level } = levelInfo(state.stars);
@@ -308,7 +316,7 @@ export function gameDue(mission) {
 
 // Record a game played inside a show: its stars count towards the show.
 export function finishGame(state, mission, game, score) {
-  const per = game === 'shootout' ? 3 : game === 'clock' ? 2 : 1;
+  const per = STARS_PER_POINT[game] || 1;
   const stars = Math.min(score * per, 30);
   state.stars += stars;
   state.totals.games = (state.totals.games || 0) + 1;
@@ -318,6 +326,9 @@ export function finishGame(state, mission, game, score) {
     state.totals.bestShootout = Math.max(state.totals.bestShootout, score);
   }
   if (game === 'clock') state.totals.bestClock = Math.max(state.totals.bestClock || 0, score);
+  if (game === 'memory') state.totals.bestMemory = Math.max(state.totals.bestMemory || 0, score);
+  if (game === 'spell') state.totals.bestSpell = Math.max(state.totals.bestSpell || 0, score);
+  if (game === 'higher') state.totals.bestHigher = Math.max(state.totals.bestHigher || 0, score);
   if (game === 'catch') state.totals.bestCatch = Math.max(state.totals.bestCatch || 0, score);
   if (mission) {
     mission.stars += stars;
@@ -422,6 +433,7 @@ export function finishMission(state, mission, now = new Date()) {
   day.correct += correct;
   day.seconds += mission.seconds;
   state.days[key] = day;
+  if (typeof state.tourStart !== 'number') state.tourStart = state.totals.missions;
   state.totals.missions++;
   state.lastMissionDate = key;
   const after = levelInfo(state.stars).level;
@@ -439,6 +451,7 @@ export function finishMission(state, mission, now = new Date()) {
     rewards,
     newBadges,
     words: state.wordBank.length,
+    tour: tourReward(showsOnTour(state)),
   };
 }
 
@@ -559,4 +572,54 @@ export function overallYear(state) {
     .map((id) => state.skills[id].d);
   if (!ds.length) return yearLabel(YEAR_START[state.settings.startYear] || 1);
   return yearLabel(ds.reduce((s, x) => s + x, 0) / ds.length);
+}
+
+// ---------------- the newer half-time games ----------------
+
+// Memory match: six pairs, each a times-table fact and its answer.
+export function memoryDeck(state) {
+  const t = Math.min(Math.max(Math.floor(skill(state, 'times').d), 1), 5);
+  const tables = t <= 1 ? [2, 5, 10] : t <= 2 ? [2, 3, 4, 5, 10] : t <= 3 ? [3, 4, 5, 8] : [3, 4, 6, 7, 8, 9];
+  const used = new Set();
+  const cards = [];
+  let guard = 0;
+  while (cards.length < 12 && guard++ < 500) {
+    const a = pick(tables);
+    const b = rint(2, 10);
+    const ans = a * b;
+    if (used.has(ans)) continue;
+    used.add(ans);
+    const pair = cards.length / 2;
+    cards.push({ label: `${a} \u00d7 ${b}`, pair }, { label: String(ans), pair });
+  }
+  return shuffle(cards);
+}
+
+// Spell the hit: three words at her spelling level, first letter shown.
+export function spellWords(state) {
+  const d = Math.floor(skill(state, 'spelling').d);
+  const list = d <= 2 ? YEAR2 : YEAR34;
+  const ok = list.filter((w) => /^[a-z]+$/.test(w) && w.length >= 4 && w.length <= 10);
+  return shuffle(ok).slice(0, 3);
+}
+
+// Higher or lower: a number to beat, then a card worked out with a sum.
+export function higherCard(state, current) {
+  const t = Math.min(Math.max(Math.floor(skill(state, 'times').d), 1), 5);
+  for (let i = 0; i < 50; i++) {
+    let label, value;
+    if (Math.random() < 0.6) {
+      const a = t <= 2 ? pick([2, 5, 10]) : rint(3, 9);
+      const b = rint(2, 10);
+      label = `${a} \u00d7 ${b}`;
+      value = a * b;
+    } else {
+      const a = rint(10, 60);
+      const b = rint(5, 40);
+      if (Math.random() < 0.5) { label = `${a} + ${b}`; value = a + b; }
+      else { label = `${a + b} \u2212 ${b}`; value = a; }
+    }
+    if (current === undefined || (value !== current && Math.abs(value - current) >= 2)) return { label, value };
+  }
+  return { label: String(current + 5), value: current + 5 };
 }

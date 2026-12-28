@@ -7,8 +7,9 @@ import { sfx, setSound } from './sound.js';
 import { esc, todayKey, pick, rint } from './util.js';
 import { PASSAGES } from './content/reading.js';
 import * as Sync from './sync.js';
+import { TOUR, tourInfo } from './tour.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const app = document.getElementById('app');
 const live = document.getElementById('live');
 
@@ -32,6 +33,9 @@ try {
 } catch { /* storage blocked: the name stays as it is */ }
 // Outfits chosen under the old space theme carry over to the new ones.
 if (S.wearing && E.OLD_WARDROBE[S.wearing]) S.wearing = E.OLD_WARDROBE[S.wearing];
+// The world tour starts from the first show after it arrived; nothing she
+// had already earned changes.
+if (typeof S.tourStart !== 'number' && S.name) { S.tourStart = S.totals.missions; save(S); }
 
 function persist() {
   S.updatedAt = Date.now();
@@ -333,6 +337,8 @@ SCREENS.home = () => {
 
   <div class="card alt col" style="gap:14px">${mission}</div>
 
+  ${tourCard()}
+
   <div class="col">
     <div class="between"><span style="font-size:15px">This week</span><span class="muted small">Rest nights never break anything</span></div>
     <div class="week">${days.map((k, i) => {
@@ -343,7 +349,7 @@ SCREENS.home = () => {
   </div>
 
   <div class="col">
-    <span style="font-size:15px">Tour stages</span>
+    <span style="font-size:15px">Subjects</span>
     <div class="planets">${Object.entries(E.PLANETS).map(([id, p]) => {
       const open = unlocked.includes(id);
       const at = Math.min(...Object.values(E.TOPICS).filter((t) => t.planet === id).map((t) => t.unlock));
@@ -652,6 +658,7 @@ SCREENS.gameIntro = () => {
 
 function startGame(game, inShow) {
   sfx.whistle();
+  if (startNewGame(game, inShow)) return;
   if (game === 'shootout') {
     clearTimeout(gameTimer);
     clearInterval(gameTick);
@@ -758,8 +765,9 @@ function endGame(game, score) {
 
 SCREENS.gameEnd = () => {
   const v = view;
-  const unit = v.game.id === 'shootout' ? (v.score === 1 ? 'goal' : 'goals') : v.game.id === 'clock' ? 'right' : 'caught';
-  const great = v.game.id === 'shootout' ? v.score >= 3 : v.score >= 8;
+  const id = v.game.id;
+  const unit = id === 'shootout' ? (v.score === 1 ? 'goal' : 'goals') : id === 'memory' ? (v.score === 1 ? 'pair' : 'pairs') : id === 'spell' ? `of ${3} words` : id === 'catch' ? 'caught' : 'right';
+  const great = id === 'shootout' || id === 'memory' ? v.score >= 3 : id === 'spell' ? v.score >= 2 : v.score >= 8;
   return `
 <section class="screen center">
   ${starsBg()}
@@ -771,6 +779,260 @@ SCREENS.gameEnd = () => {
   <div class="chip score">${star(22)} +${v.stars} stars</div>
   <div class="grow"></div>
   <button class="btn" data-act="continue" data-autofocus>Back to the show</button>
+</section>`;
+};
+
+// ----- the newer half-time games: Memory match, Spell the hit, Higher or lower
+
+const MEMORY_SECONDS = 75;
+const HIGHER_SECONDS = 30;
+const SPELL_LIVES = 7;
+
+function startNewGame(game, inShow) {
+  if (game === 'memory') {
+    go('memory', { cards: E.memoryDeck(S).map((c) => ({ ...c, open: false, matched: false })), picks: [], pairs: 0, started: Date.now(), inShow });
+    gameTimer = setTimeout(() => endGame('memory', view.pairs), MEMORY_SECONDS * 1000);
+    gameTick = setInterval(() => {
+      const el = document.getElementById('secs');
+      if (el) el.textContent = Math.max(0, MEMORY_SECONDS - Math.floor((Date.now() - view.started) / 1000));
+    }, 250);
+    return true;
+  }
+  if (game === 'spell') {
+    const words = E.spellWords(S);
+    go('spell', { words, w: 0, guessed: [words[0][0]], lives: SPELL_LIVES, solved: 0, inShow });
+    return true;
+  }
+  if (game === 'higher') {
+    const first = E.higherCard(S);
+    go('higher', { current: first.value, card: E.higherCard(S, first.value), score: 0, started: Date.now(), inShow });
+    gameTimer = setTimeout(() => endGame('higher', view.score), HIGHER_SECONDS * 1000);
+    gameTick = setInterval(() => {
+      const el = document.getElementById('secs');
+      if (el) el.textContent = Math.max(0, HIGHER_SECONDS - Math.floor((Date.now() - view.started) / 1000));
+    }, 250);
+    return true;
+  }
+  return false;
+}
+
+function gameHeader(title, right) {
+  return `<div class="between">
+    <div><div class="small" style="letter-spacing:1.5px;color:var(--pink)">HALF-TIME GAME</div><h1 style="font-size:26px">${title}</h1></div>
+    <div class="chip score">${right}</div>
+  </div>`;
+}
+
+SCREENS.memory = () => {
+  const v = view;
+  const elapsed = (Date.now() - v.started) / 1000;
+  return `
+<section class="screen">
+  ${gameHeader('Memory match', `<span id="secs">${Math.max(0, MEMORY_SECONDS - Math.floor(elapsed))}</span>s`)}
+  <div class="timer"><span style="animation:shrink ${MEMORY_SECONDS}s linear forwards;animation-delay:-${elapsed.toFixed(2)}s"></span></div>
+  <p class="rule">Find the pairs: a sum and its answer</p>
+  <div class="memory">${v.cards.map((c, i) => `<button class="mcard ${c.matched ? 'matched' : c.open ? 'open' : ''}" data-act="flip" data-i="${i}" ${c.matched ? 'disabled' : ''} aria-label="${c.open || c.matched ? c.label : 'Hidden card'}">${c.open || c.matched ? c.label : '?'}</button>`).join('')}</div>
+  <p class="muted small" style="text-align:center">${v.pairs} of 6 pairs found</p>
+</section>`;
+};
+
+function flipCard(i) {
+  const v = view;
+  if (v.name !== 'memory' || v.busy) return;
+  const c = v.cards[i];
+  if (!c || c.open || c.matched) return;
+  c.open = true;
+  v.picks.push(i);
+  sfx.tap();
+  if (v.picks.length === 2) {
+    const [a, b] = v.picks.map((k) => v.cards[k]);
+    if (a.pair === b.pair) {
+      a.matched = b.matched = true;
+      a.open = b.open = false;
+      v.picks = [];
+      v.pairs++;
+      sfx.right();
+      render();
+      if (v.pairs === 6) nextTimer = setTimeout(() => endGame('memory', 6), 700);
+      return;
+    }
+    v.busy = true;
+    render();
+    nextTimer = setTimeout(() => {
+      a.open = b.open = false;
+      v.picks = [];
+      v.busy = false;
+      if (view === v) render();
+    }, 900);
+    return;
+  }
+  render();
+}
+
+SCREENS.spell = () => {
+  const v = view;
+  const word = v.words[v.w];
+  const shown = word.split('').map((ch) => (v.guessed.includes(ch) || v.reveal ? ch : '_'));
+  const mics = Array.from({ length: SPELL_LIVES }, (_, i) => `<span class="mic ${i < v.lives ? '' : 'gone'}" aria-hidden="true">${ICON.mic}</span>`).join('');
+  return `
+<section class="screen">
+  ${gameHeader('Spell the hit', `Word ${v.w + 1} of ${v.words.length}`)}
+  <div class="row" style="justify-content:center;gap:4px" aria-label="${v.lives} microphones left">${mics}</div>
+  <div class="spellword" aria-label="${shown.join(' ')}">${shown.map((ch) => `<span>${ch === '_' ? '' : ch}</span>`).join('')}</div>
+  ${v.reveal ? `<p class="flash ${v.reveal === 'won' ? 'yes' : 'no'}">${v.reveal === 'won' ? 'Nailed it!' : 'The word was ' + esc(word)}</p>` : ''}
+  <div class="keys">${'abcdefghijklmnopqrstuvwxyz'.split('').map((ch) => {
+    const used = v.guessed.includes(ch);
+    const cls = used ? (word.includes(ch) ? 'hit' : 'miss') : '';
+    return `<button class="key ${cls}" data-act="letter" data-l="${ch}" ${used || v.reveal ? 'disabled' : ''}>${ch}</button>`;
+  }).join('')}</div>
+</section>`;
+};
+
+function guessLetter(ch) {
+  const v = view;
+  if (v.name !== 'spell' || v.reveal || v.guessed.includes(ch)) return;
+  const word = v.words[v.w];
+  v.guessed.push(ch);
+  if (word.includes(ch)) sfx.right(); else { v.lives--; sfx.nearly(); }
+  const won = word.split('').every((c) => v.guessed.includes(c));
+  if (won || v.lives <= 0) {
+    v.reveal = won ? 'won' : 'lost';
+    if (won) v.solved++;
+    render();
+    nextTimer = setTimeout(() => {
+      if (view !== v) return;
+      if (v.w + 1 >= v.words.length) return endGame('spell', v.solved);
+      v.w++;
+      v.guessed = [v.words[v.w][0]];
+      v.lives = SPELL_LIVES;
+      v.reveal = null;
+      render();
+    }, 1600);
+    return;
+  }
+  render();
+}
+
+SCREENS.higher = () => {
+  const v = view;
+  const elapsed = (Date.now() - v.started) / 1000;
+  return `
+<section class="screen">
+  ${gameHeader('Higher or lower', `<span id="secs">${Math.max(0, HIGHER_SECONDS - Math.floor(elapsed))}</span>s`)}
+  <div class="timer"><span style="animation:shrink ${HIGHER_SECONDS}s linear forwards;animation-delay:-${elapsed.toFixed(2)}s"></span></div>
+  <div class="between small"><span>Score</span><span class="score">${v.score} right</span></div>
+  <div class="hl-row">
+    <div class="hl-card now"><small>Now</small><b>${v.current}</b></div>
+    <div class="hl-card next"><small>Next card</small><b>${v.card.label}</b></div>
+  </div>
+  <p class="rule">Is the next card higher or lower than ${v.current}?</p>
+  <div class="answers two">
+    <button class="ans" data-act="hilo" data-way="up">Higher</button>
+    <button class="ans" data-act="hilo" data-way="down">Lower</button>
+  </div>
+  ${v.flash ? `<p class="flash ${v.flash.ok ? 'yes' : 'no'}">${v.flash.ok ? 'Yes!' : 'Oops!'} ${esc(v.flash.label)} = ${v.flash.value}</p>` : ''}
+</section>`;
+};
+
+function higherLower(way) {
+  const v = view;
+  if (v.name !== 'higher') return;
+  const ok = way === 'up' ? v.card.value > v.current : v.card.value < v.current;
+  if (ok) { v.score++; sfx.right(); } else sfx.nearly();
+  v.flash = { ok, label: v.card.label, value: v.card.value };
+  v.current = v.card.value;
+  v.card = E.higherCard(S, v.current);
+  render();
+}
+
+// ----- the world tour
+
+function tourStrip(info) {
+  const from = Math.max(0, Math.min(info.nextIndex - 2, TOUR.length - 6));
+  const stops = TOUR.slice(from, from + 6).map((t, k) => {
+    const i = from + k;
+    const cls = i < info.nextIndex ? 'been' : i === info.nextIndex ? 'next' : '';
+    return `<div class="stop ${cls}"><i style="${cls ? `background:${t.color}` : ''}"></i><span>${esc(t.city)}</span></div>`;
+  }).join('');
+  return `<div class="tourstrip">${stops}</div>`;
+}
+
+function tourCard() {
+  const info = tourInfo(S);
+  return `
+  <button class="card tourcard" data-act="nav" data-to="tour">
+    <div class="between" style="width:100%"><span class="display" style="font-size:20px">World tour${info.tourNumber > 1 ? ' ' + info.tourNumber : ''}</span><span class="muted small">${info.gold} gold \u00b7 ${info.platinum} platinum</span></div>
+    <div class="muted small" style="text-align:left;width:100%">Tonight\u2019s show is in <b style="color:${info.next.color}">${esc(info.next.city)}</b>, ${esc(info.next.country)}</div>
+    ${tourStrip(info)}
+  </button>`;
+}
+
+function record(kind, size = 64) {
+  const c = kind === 'platinum' ? '#E8E6F0' : '#FFD166';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#2A1240"/><circle cx="32" cy="32" r="24" fill="none" stroke="${c}" stroke-width="1.2" opacity=".5"/><circle cx="32" cy="32" r="18" fill="none" stroke="${c}" stroke-width="1.2" opacity=".5"/><circle cx="32" cy="32" r="11" fill="${c}"/><circle cx="32" cy="32" r="2.5" fill="#2A1240"/></svg>`;
+}
+
+function postcardHtml(stop, number) {
+  return `
+  <div class="postcard" style="--pc:${stop.color}">
+    <div class="pc-top"><span class="pc-city">${esc(stop.city)}</span><span class="pc-stamp">${esc(stop.city.slice(0, 3).toUpperCase())}<small>#${number}</small></span></div>
+    <div class="pc-country">${esc(stop.country)}</div>
+    <p class="pc-fact">${esc(stop.fact)}</p>
+    <div class="pc-sign">Love, Violet x</div>
+  </div>`;
+}
+
+SCREENS.postcard = () => {
+  const t = view.tour;
+  return `
+<section class="screen center celebrate">
+  ${starsBg()}
+  <div style="height:24px"></div>
+  <div class="kicker">${t.stop.homecoming ? 'HOMECOMING SHOW!' : 'A POSTCARD FROM THE TOUR'}</div>
+  ${postcardHtml(t.stop, t.number)}
+  <p class="muted" style="max-width:320px">${t.stop.homecoming ? 'You\u2019ve played the whole world tour!' : `Next stop: <b style="color:${t.next.color}">${esc(t.next.city)}</b>, ${esc(t.next.country)}`}</p>
+  <div class="grow"></div>
+  <button class="btn" data-act="continue" data-autofocus>${t.stop.homecoming ? 'Take a bow' : 'Pack the tour bus'}</button>
+</section>`;
+};
+
+SCREENS.record = () => {
+  const plat = view.kind === 'platinum';
+  const info = tourInfo(S);
+  return `
+<section class="screen center celebrate">
+  ${starsBg()}
+  <div style="height:40px"></div>
+  <div class="kicker">${plat ? 'PLATINUM RECORD!' : 'GOLD RECORD!'}</div>
+  <div class="bob">${record(plat ? 'platinum' : 'gold', 170)}</div>
+  <h1>${plat ? 'You finished the world tour!' : `${info.gold * 10} shows on tour!`}</h1>
+  <p class="muted" style="max-width:300px">${plat ? 'Thirty shows on six continents. A brand-new tour starts next time, back in Manchester.' : 'Every ten shows earns a gold record for your wall.'}</p>
+  <div class="grow"></div>
+  <button class="btn" data-act="continue" data-autofocus>Hang it on my wall</button>
+</section>`;
+};
+
+SCREENS.tour = () => {
+  const info = tourInfo(S);
+  const pick = view.stop;
+  return `
+<section class="screen">
+  <div class="row"><button class="icon-btn" data-act="nav" data-to="home" aria-label="Back">${ICON.back}</button><h1 class="grow" style="font-size:26px">World tour${info.tourNumber > 1 ? ' ' + info.tourNumber : ''}</h1></div>
+  <div class="card col" style="gap:10px">
+    <div class="between"><span>${info.visited} of ${TOUR.length} shows played</span><span class="row" style="gap:8px">${record('gold', 28)}<b>${info.gold}</b>${record('platinum', 28)}<b>${info.platinum}</b></span></div>
+    <div class="bar"><span style="width:${Math.round((100 * info.visited) / TOUR.length)}%"></span></div>
+    <p class="muted small">Every show takes you to the next city. Tap a city you\u2019ve played to read its postcard.</p>
+  </div>
+  ${pick !== undefined && (info.platinum > 0 || pick < info.nextIndex) ? postcardHtml(TOUR[pick], pick + 1) : ''}
+  <div class="tourlist">${TOUR.map((t, i) => {
+    const played = info.platinum > 0 || i < info.nextIndex;
+    const next = i === info.nextIndex;
+    return `<button class="tstop ${played ? 'played' : ''} ${next ? 'next' : ''}" data-act="stop" data-i="${i}" ${played ? '' : 'disabled'}>
+      <i style="background:${played || next ? t.color : 'transparent'}"></i>
+      <span class="grow" style="text-align:left">${i + 1}. ${esc(t.city)}<small>${esc(t.country)}</small></span>
+      <span class="small ${next ? '' : 'muted'}">${next ? 'Tonight' : played ? 'Postcard' : ''}</span>
+    </button>`;
+  }).join('')}</div>
 </section>`;
 };
 
@@ -802,7 +1064,7 @@ SCREENS.stickers = () => {
   </div>
 
   <div class="col">
-    <span style="font-size:15px">Tour stages</span>
+    <span style="font-size:15px">Subjects</span>
     <div class="planets">${Object.entries(E.PLANETS).map(([id, p]) => unlockedP.includes(id)
       ? `<div class="planet">${planetIcon(p.icon, p.color, 36)}<span>${p.name}</span></div>`
       : `<div class="planet locked">${lockIcon(26)}<span>${p.name}</span></div>`).join('')}</div>
@@ -1040,6 +1302,11 @@ function finishMission() {
   S.mission = null;
   const tonight = { stars: res.stars, correct: res.correct, total: res.total };
   queue = [{ type: 'summary', res }];
+  if (res.tour) {
+    queue.push({ type: 'postcard', tour: res.tour });
+    if (res.tour.platinum) queue.push({ type: 'record', kind: 'platinum' });
+    else if (res.tour.gold) queue.push({ type: 'record', kind: 'gold' });
+  }
   if (res.levelAfter > res.levelBefore) queue.push({ type: 'levelup', level: res.levelAfter, rewards: res.rewards });
   for (const b of res.newBadges) queue.push({ type: 'badge', badge: b });
   queue.push({ type: 'goodnight', tonight, canShoot: true });
@@ -1051,6 +1318,8 @@ function nextCelebration() {
   const c = queue.shift();
   if (!c) return go('home');
   if (c.type === 'summary') return go('summary', { res: c.res, onEnter: () => { confetti(40); sfx.levelUp(); } });
+  if (c.type === 'postcard') return go('postcard', { tour: c.tour, onEnter: () => { sfx.sticker(); if (c.tour.stop.homecoming) confetti(90); } });
+  if (c.type === 'record') return go('record', { kind: c.kind, onEnter: () => { confetti(90); sfx.levelUp(); } });
   if (c.type === 'levelup') {
     const wear = c.rewards.find((r) => r.kind === 'wardrobe');
     if (wear) { S.wearing = wear.item; persist(); }
@@ -1138,6 +1407,10 @@ const ACTIONS = {
   },
   clockAns(el) { clockAnswer(Number(el.dataset.i)); },
   note(el) { tapNote(el); },
+  flip(el) { flipCard(Number(el.dataset.i)); },
+  letter(el) { guessLetter(el.dataset.l); },
+  hilo(el) { higherLower(el.dataset.way); },
+  stop(el) { view.stop = Number(el.dataset.i); render(); window.scrollTo(0, 0); },
   leave() { persist(); go('home'); },
   hint() { view.hint = true; render(); },
   answer(el) {

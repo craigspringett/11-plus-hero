@@ -276,3 +276,50 @@ p { margin: 0; }
 
 .namerow { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 14px; border-bottom: 1px solid #ECE9F6; font-size: 15px; }
 .namerow .input { min-width: 0; width: 100%; }
+
+/* world tour */
+.tourcard { display: flex; flex-direction: column; gap: 10px; border: 0; color: var(--text); text-align: left; }
+.tourstrip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; position: relative; width: 100%; padding-top: 4px; }
+.tourstrip::before { content: ''; position: absolute; left: 8%; right: 8%; top: 13px; height: 2px; background: var(--line); }
+.stop { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--faint); text-align: center; position: relative; }
+.stop i { width: 18px; height: 18px; border-radius: 999px; border: 2px solid var(--line); background: var(--bg); }
+.stop.been { color: var(--muted); }
+.stop.next { color: var(--text); font-weight: 800; }
+.stop.next i { width: 22px; height: 22px; margin-top: -2px; border-color: var(--text); animation: pop 1.2s ease-in-out infinite alternate; }
+.postcard { width: 100%; background: #FFF8EE; color: #2A1240; border-radius: 10px; padding: 16px 18px; text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,.35); border-top: 8px solid var(--pc); transform: rotate(-1.5deg); animation: rise .5s ease-out; }
+.pc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.pc-city { font-family: var(--display); font-size: 30px; font-weight: 700; line-height: 1.05; }
+.pc-stamp { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 58px; height: 64px; border: 3px dashed var(--pc); border-radius: 6px; font-family: var(--display); font-weight: 700; font-size: 15px; background: #fff; }
+.pc-stamp small { font-size: 11px; opacity: .7; }
+.pc-country { font-size: 14px; color: #6B5A80; margin-top: 2px; }
+.pc-fact { font-size: 17px; line-height: 1.5; margin: 12px 0 10px; font-weight: 600; }
+.pc-sign { font-family: var(--display); color: #B0407E; font-size: 18px; text-align: right; }
+.tourlist { display: flex; flex-direction: column; gap: 6px; }
+.tstop { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-radius: 14px; border: 0; background: var(--surface); color: var(--faint); font-size: 15px; }
+.tstop small { display: block; font-size: 12px; color: var(--faint); font-weight: 600; }
+.tstop i { width: 16px; height: 16px; border-radius: 999px; border: 2px solid var(--line); flex-shrink: 0; }
+.tstop.played { color: var(--text); }
+.tstop.next { color: var(--text); outline: 2px solid var(--pink); }
+
+/* memory match */
+.memory { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mcard { min-height: 78px; border-radius: 16px; border: 3px solid var(--line); background: var(--surface-2); color: var(--lilac); font-family: var(--display); font-size: 24px; font-weight: 600; }
+.mcard.open { background: var(--lilac); color: var(--gold-ink); border-color: var(--lilac); }
+.mcard.matched { background: var(--mint); color: var(--mint-ink); border-color: var(--mint); opacity: .85; }
+
+/* spell the hit */
+.mic { color: var(--pink); }
+.mic.gone { color: var(--line); }
+.spellword { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.spellword span { width: 34px; height: 46px; border-bottom: 4px solid var(--lilac); font-family: var(--display); font-size: 32px; font-weight: 600; text-align: center; text-transform: lowercase; }
+.keys { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.key { min-height: 46px; border-radius: 10px; border: 0; background: var(--surface-2); color: var(--text); font-family: var(--display); font-size: 20px; font-weight: 600; }
+.key.hit { background: var(--mint); color: var(--mint-ink); }
+.key.miss { background: var(--coral-bg); color: var(--faint); }
+
+/* higher or lower */
+.hl-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hl-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 120px; border-radius: 20px; background: var(--surface); }
+.hl-card small { color: var(--muted); font-size: 13px; }
+.hl-card b { font-family: var(--display); font-size: 36px; font-weight: 600; }
+.hl-card.next { background: var(--surface-2); outline: 3px solid var(--pink); }

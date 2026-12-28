@@ -285,3 +285,62 @@ test('stories: never repeat while another near her level is unread, then oldest 
     }
   }
 });
+
+test('new half-time games are well formed', async () => {
+  const E = await import('../js/engine.js');
+  const s = defaultState();
+  for (let i = 0; i < 200; i++) {
+    const deck = E.memoryDeck(s);
+    assert.equal(deck.length, 12);
+    for (let p = 0; p < 6; p++) {
+      const pair = deck.filter((c) => c.pair === p);
+      assert.equal(pair.length, 2);
+      const sum = pair.find((c) => c.label.includes('\u00d7'));
+      const ans = pair.find((c) => !c.label.includes('\u00d7'));
+      const [a, b] = sum.label.split(' \u00d7 ').map(Number);
+      assert.equal(a * b, Number(ans.label), sum.label);
+    }
+    assert.equal(new Set(deck.filter((c) => !c.label.includes('\u00d7')).map((c) => c.label)).size, 6, 'answers unique');
+    const words = E.spellWords(s);
+    assert.equal(words.length, 3);
+    assert.ok(words.every((w) => /^[a-z]{4,10}$/.test(w)));
+    const c = E.higherCard(s, 40);
+    assert.ok(c.value !== 40);
+    const m = c.label.match(/^(\d+) (\u00d7|\+|\u2212) (\d+)$/);
+    const [x, op, y] = [Number(m[1]), m[2], Number(m[3])];
+    assert.equal(op === '\u00d7' ? x * y : op === '+' ? x + y : x - y, c.value);
+  }
+  assert.equal(E.GAMES[0].id, 'shootout');
+  assert.equal(E.GAMES.length, 6);
+});
+
+test('world tour: starts from the next show and changes nothing she already earned', async () => {
+  const E = await import('../js/engine.js');
+  const T = await import('../js/tour.js');
+  const s = defaultState();
+  s.name = 'Ada Rodrigo';
+  s.stars = 2500;
+  s.totals.missions = 90;
+  s.badges = { first: '2026-09-26', nights7: '2026-10-03' };
+  s.wordBank = [{ word: 'crept', meaning: 'moved quietly' }];
+  const before = JSON.stringify({ stars: s.stars, badges: s.badges, words: s.wordBank, level: E.levelInfo(s.stars).level });
+  const info = T.tourInfo(s);
+  assert.equal(info.done, 0);
+  assert.equal(info.next.city, 'Manchester');
+  const m = E.buildMission(s);
+  do { E.answer(s, m, m.qs[m.i].answer); } while (E.nextQuestion(m));
+  const res = E.finishMission(s, m);
+  assert.equal(s.tourStart, 90);
+  assert.equal(res.tour.stop.city, 'Manchester');
+  assert.equal(res.tour.next.city, 'Liverpool');
+  assert.equal(res.tour.number, 1);
+  assert.ok(!res.tour.gold && !res.tour.platinum);
+  const after = { badges: s.badges, words: s.wordBank };
+  assert.ok(s.stars >= 2500, 'stars only go up');
+  assert.deepEqual(after.badges.first, '2026-09-26');
+  assert.ok(JSON.parse(before).words.every((w) => s.wordBank.some((x) => x.word === w.word)));
+  assert.equal(T.tourReward(10).gold, true);
+  assert.equal(T.tourReward(T.TOUR.length).platinum, true);
+  assert.equal(T.tourReward(T.TOUR.length).stop.homecoming, true);
+  assert.equal(T.tourReward(T.TOUR.length + 1).stop.city, 'Manchester');
+});
