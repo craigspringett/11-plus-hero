@@ -176,17 +176,21 @@ export function passageById(id) {
   return PASSAGES.find((p) => p.id === id);
 }
 
-function pickPassage(state, d) {
+// Choose tonight's story: one she has never read, at her level if possible,
+// else a level either side. Once she has read every one near her level,
+// the one she read longest ago, so a story never comes round again while
+// any other near her level is waiting.
+export function pickPassage(state, d) {
   const lvl = clamp(Math.round(d), 1, 6);
   const seen = state.seenPassages || {};
-  // Unseen at this level first, then unseen one level down, then the one
-  // seen longest ago at this level.
-  for (const l of [lvl, lvl - 1, lvl + 1, lvl - 2]) {
-    const unseen = PASSAGES.filter((p) => p.d === l && !seen[p.id]);
+  const near = [lvl, lvl - 1, lvl + 1].filter((l) => l >= 1 && l <= 6);
+  for (const group of [[lvl], near.slice(1), [lvl - 2]]) {
+    const unseen = PASSAGES.filter((p) => group.includes(p.d) && !seen[p.id]);
     if (unseen.length) return pick(unseen);
   }
-  const atLevel = PASSAGES.filter((p) => p.d === lvl);
-  return atLevel.sort((a, b) => (seen[a.id] || '').localeCompare(seen[b.id] || ''))[0];
+  const pool = PASSAGES.filter((p) => near.includes(p.d));
+  const oldest = pool.reduce((m, p) => ((seen[p.id] || '') < m ? seen[p.id] || '' : m), '\uffff');
+  return pick(pool.filter((p) => (seen[p.id] || '') === oldest));
 }
 
 function weightedPick(ids, weight) {

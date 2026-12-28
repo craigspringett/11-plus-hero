@@ -263,3 +263,25 @@ test('sharing: codes, what goes online and what comes back', async () => {
   assert.ok(!Sync.remoteIsNewer({ updatedAt: 10 }, { updatedAt: 20 }));
   assert.ok(!Sync.remoteIsNewer(null, { updatedAt: 1 }));
 });
+
+test('stories: never repeat while another near her level is unread, then oldest first', async () => {
+  const { pickPassage } = await import('../js/engine.js');
+  for (const lvl of [1, 3, 6]) {
+    const s = defaultState();
+    const near = PASSAGES.filter((p) => Math.abs(p.d - lvl) <= 1).length;
+    const order = [];
+    for (let night = 0; night < near * 2; night++) {
+      const p = pickPassage(s, lvl);
+      assert.ok(Math.abs(p.d - lvl) <= 2, `level ${lvl} got a level ${p.d} story`);
+      const day = new Date(Date.UTC(2027, 0, 1 + night)).toISOString().slice(0, 10);
+      s.seenPassages[p.id] = day;
+      order.push(p.id);
+    }
+    const firstRound = order.slice(0, near);
+    assert.equal(new Set(firstRound).size, near, `level ${lvl}: a repeat before every nearby story was read`);
+    for (let i = near; i < order.length; i++) {
+      const last = order.lastIndexOf(order[i], i - 1);
+      assert.ok(i - last >= near, `level ${lvl}: ${order[i]} came back after ${i - last} nights`);
+    }
+  }
+});

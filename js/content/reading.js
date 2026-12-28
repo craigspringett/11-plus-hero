@@ -4,7 +4,11 @@
 // The first option of each question is the right one.
 // Difficulty: 1-2 Year 3, 3-4 Year 4, 5 Year 5, 6 Year 6.
 
-export const PASSAGES = [
+import { STORIES_A } from './stories-a.js';
+import { STORIES_B } from './stories-b.js';
+import { STORIES_C } from './stories-c.js';
+
+const FIRST_PASSAGES = [
   // ---------------- level 1 ----------------
   {
     id: 'night-fox', d: 1, title: 'The Night Fox',
@@ -358,6 +362,8 @@ export const PASSAGES = [
     ],
   },
 ];
+
+export const PASSAGES = [...FIRST_PASSAGES, ...STORIES_A, ...STORIES_B, ...STORIES_C];
 
 export function passagesAt(d) {
   return PASSAGES.filter((p) => p.d === d);

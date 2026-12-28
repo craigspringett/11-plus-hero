@@ -8,7 +8,7 @@ import { esc, todayKey, pick, rint } from './util.js';
 import { PASSAGES } from './content/reading.js';
 import * as Sync from './sync.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const app = document.getElementById('app');
 const live = document.getElementById('live');
 
